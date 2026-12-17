@@ -1,54 +1,55 @@
 import pygame
 from circleshape import CircleShape
 from shot import Shot
-from constants import PLAYER_RADIUS, PLAYER_TURN_SPEED, PLAYER_SPEED, LINE_WIDTH, PLAYER_SHOT_SPEED, PLAYER_SHOOT_COOLDOWN_SECONDS
-
+from constants import (PLAYER_RADIUS, PLAYER_TURN_SPEED, PLAYER_SPEED,
+                       PLAYER_SHOT_SPEED, PLAYER_SHOOT_COOLDOWN_SECONDS)
+from art import ship, CYAN, SIZE
 
 
 class Player(CircleShape):
     def __init__(self, x, y):
         super().__init__(x, y, PLAYER_RADIUS)
-        self.rotation = 0.0
-        self.shoot_timer = 0
+        self.rotation = self.shoot_timer = self.cooldown = self.dash = 0
+        self.shield = 2
+        self.thrust = False
 
-    def triangle(self) -> list[pygame.Vector2]:
-       forward = pygame.Vector2(0, 1).rotate(self.rotation)
-       right = pygame.Vector2(0, 1).rotate(self.rotation + 90) * self.radius / 1.5
-       a = self.position + forward * self.radius
-       b = self.position - forward * self.radius - right
-       c = self.position - forward * self.radius + right
-       return [a, b, c]
+    @property
+    def forward(self):
+        return pygame.Vector2(0, -1).rotate(self.rotation)
 
-    def draw(self, screen: pygame.Surface) -> None:
-        pygame.draw.polygon(screen, "white", self.triangle(), LINE_WIDTH)
+    def draw(self, screen):
+        sprite = pygame.transform.rotate(ship(self.thrust), -self.rotation)
+        screen.blit(sprite, sprite.get_rect(center=self.position))
+        if self.shield > 0:
+            pygame.draw.circle(screen, CYAN, self.position, 28, 2)
 
-    def rotate(self, dt) :
-       self.rotation += PLAYER_TURN_SPEED * dt
+    def boost(self):
+        if self.cooldown <= 0:
+            self.cooldown = 3
+            self.dash = .17
+            self.shield = max(self.shield, .35)
+            self.velocity = self.forward * 920
 
-    def update(self, dt: float) -> None:
+    def update(self, dt):
         keys = pygame.key.get_pressed()
         self.shoot_timer -= dt
-
-        if keys[pygame.K_q]:
-            self.rotate(-dt)
-        if keys[pygame.K_d]:
-            self.rotate(dt)
-        if keys[pygame.K_z]:
-            self.move(dt)
-        if keys[pygame.K_s]:
-            self.move(-dt)
-        if keys[pygame.K_SPACE]:
-            self.shoot()
-
-    def move(self, dt):
-        unit_vector = pygame.Vector2(0, 1)
-        rotated_vector = unit_vector.rotate(self.rotation)
-        rotated_with_speed_vector = rotated_vector * PLAYER_SPEED * dt
-        self.position += rotated_with_speed_vector
-
-    def shoot(self):
-        if self.shoot_timer > 0 :
-            return
-        shot = Shot(self.position.x, self.position.y)
-        shot.velocity = pygame.Vector2(0, 1).rotate(self.rotation) * PLAYER_SHOT_SPEED
-        self.shoot_timer = PLAYER_SHOOT_COOLDOWN_SECONDS
+        self.shield -= dt
+        self.cooldown -= dt
+        left = keys[pygame.K_q] or keys[pygame.K_a] or keys[pygame.K_LEFT]
+        right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
+        up = keys[pygame.K_z] or keys[pygame.K_w] or keys[pygame.K_UP]
+        down = keys[pygame.K_s] or keys[pygame.K_DOWN]
+        self.rotation += (right - left) * PLAYER_TURN_SPEED * dt
+        self.thrust = up or self.dash > 0
+        if self.dash <= 0:
+            target = self.forward * (up - down) * PLAYER_SPEED
+            self.velocity = self.velocity.lerp(target, min(1, dt * 12))
+        self.dash -= dt
+        self.position += self.velocity * dt
+        self.position.x %= SIZE[0]
+        self.position.y %= SIZE[1]
+        if keys[pygame.K_SPACE] and self.shoot_timer <= 0:
+            shot = Shot(*(self.position + self.forward * 17))
+            shot.velocity = self.forward * PLAYER_SHOT_SPEED
+            self.shoot_timer = PLAYER_SHOOT_COOLDOWN_SECONDS
+            return shot

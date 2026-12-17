@@ -1,31 +1,33 @@
-from circleshape import CircleShape
-from constants import ASTEROID_MIN_RADIUS, LINE_WIDTH
-import pygame
 import random
-
-from logger import log_event
+import pygame
+from art import rock
+from circleshape import CircleShape
+from constants import ASTEROID_MIN_RADIUS
 
 
 class Asteroid(CircleShape):
-    def __init__(self, x:float, y:float, radius:float):
+    def __init__(self, x, y, radius):
         super().__init__(x, y, radius)
+        self.sprite = rock(radius, random.randrange(6))
+        self.angle = 0
+        self.spin = random.choice((-1, 1)) * random.uniform(12, 45)
 
-    def draw(self, screen:pygame.Surface) -> None:
-       pygame.draw.circle(screen, "white", self.position, self.radius, LINE_WIDTH)
+    def draw(self, screen):
+        sprite = pygame.transform.rotate(self.sprite, self.angle)
+        screen.blit(sprite, sprite.get_rect(center=self.position))
 
-    def update(self, dt:float ):
+    def update(self, dt):
         self.position += self.velocity * dt
+        self.angle += self.spin * dt
+        self.retire_outside(90)
 
     def split(self):
+        groups = self.groups()
         self.kill()
-        if self.radius <= ASTEROID_MIN_RADIUS :
+        if self.radius <= ASTEROID_MIN_RADIUS:
             return
-        log_event("asteroid_split")
-        angle = random.uniform(20, 50)
-        velocity_1 = self.velocity.rotate(angle)
-        velocity_2 = self.velocity.rotate(-angle)
-        new_radius = self.radius - ASTEROID_MIN_RADIUS
-        Ast_1 = Asteroid(self.position.x, self.position.y, new_radius)
-        Ast_1.velocity = velocity_1 * 1.2
-        Ast_2 = Asteroid(self.position.x, self.position.y, new_radius)
-        Ast_2.velocity = velocity_2
+        angle = random.uniform(28, 55)
+        for direction in (-angle, angle):
+            child = Asteroid(*self.position, self.radius - ASTEROID_MIN_RADIUS)
+            child.velocity = self.velocity.rotate(direction) * 1.2
+            child.add(*groups)

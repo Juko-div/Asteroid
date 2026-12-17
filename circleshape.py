@@ -2,14 +2,9 @@ import pygame
 
 # Base class for game objects
 class CircleShape(pygame.sprite.Sprite):
-    containers: tuple[pygame.sprite.Group, ...]
 
     def __init__(self, x: float, y: float, radius: float) -> None:
-        # we will be using this later
-        if hasattr(self, "containers"):
-            super().__init__(*self.containers)
-        else:
-            super().__init__()
+        super().__init__()
 
         self.position: pygame.Vector2 = pygame.Vector2(x, y)
         self.velocity = pygame.Vector2(0, 0)
@@ -28,3 +23,10 @@ class CircleShape(pygame.sprite.Sprite):
         r1 = self.radius
         r2 = other.radius
         return distance <= r1 + r2
+
+    def retire_outside(self, margin):
+        from constants import SCREEN_WIDTH, SCREEN_HEIGHT
+        x, y = self.position
+        if not (-margin <= x <= SCREEN_WIDTH + margin and
+                -margin <= y <= SCREEN_HEIGHT + margin):
+            self.kill()
